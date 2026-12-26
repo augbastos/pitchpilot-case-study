@@ -1,112 +1,105 @@
-# PitchPilot — a field-sales companion with a RAG copilot (case study)
+# PitchPilot
 
-![case study](https://img.shields.io/badge/type-case_study-6f42c1)
-![RAG](https://img.shields.io/badge/technique-RAG-8a2be2)
-![Supabase pgvector](https://img.shields.io/badge/retrieval-Supabase_pgvector-3ecf8e)
-![Gemini](https://img.shields.io/badge/generation-Gemini-4285f4)
-![vanilla JS SPA](https://img.shields.io/badge/frontend-vanilla_JS_SPA-f7df1e)
-![licence: all rights reserved](https://img.shields.io/badge/licence-all_rights_reserved-lightgrey)
+**A mobile web app for door-to-door sales reps: save the lead, answer the objection, see what the deal pays.**
 
-**A RAG copilot for field sales reps: ask a question about the playbook, get a short answer from the product's own documents, and a button to open the relevant doc when that helps — at the doorstep.**
+<picture><source media="(max-width: 600px)" srcset="assets/hero-mobile.webp"><img src="assets/hero.webp" alt="Screens from the public PitchPilot demo on a green background: what the sale pays (€100 once, then €10 every month) and the Wingman panel, titled &quot;example answer&quot;, replying to &quot;They say it sounds expensive&quot;. The wide version starts with the form that saves a lead."></picture>
 
-## Status
+*Screens from the public demo. The answer shown is a fixed example.*
 
-> Source is private. This is the architecture and the thinking behind it — no product
-> code.
+A rep on a doorstep has seconds to answer "that sounds expensive", and no time to read a
+playbook. I built PitchPilot solo, directing coding agents. It includes Wingman, an assistant
+that answered from the company's own documents (RAG on Supabase pgvector and Gemini).
 
-The public demo, branded **"VoltLine"** for a fictional energy company, is a scripted
-walkthrough with a sample answer. The copilot described below was built into the private app.
+The hardest bug: Wingman said it did not know things that were in those documents. I traced it to
+the search index, removed the index, and [exact search found them](#1-it-could-not-find-answers-it-had).
 
-## What it does
+**[Try the demo](https://pitchpilot.luckycat.ie/pitcher-template/)** ·
+**[Product page](https://pitchpilot.luckycat.ie/pitchpilot/)** ·
+**[hello@augbastos.dev](mailto:hello@augbastos.dev)**
 
-**PitchPilot** is a white-label app for door-to-door / field sales reps: capture a
-lead, run the pitch, handle objections, and track commission — all on a phone, at the
-door. Its core is **Wingman**, a retrieval-augmented copilot that answers a rep's
-question ("what do I say when they mention price?") from the product's own knowledge
-base. The system prompt instructs the model to answer using only
-the retrieved chunks, and the app can hand the rep a button straight to the source doc. The
-prose itself is deliberately clean of inline citations: a rep reading off a doorstep does
-not want `[chunk 3]` in the middle of a sentence.
+> Source is private. This is the architecture and the thinking behind it, with no product code.
+>
+> The public demo, branded "VoltLine" for a fictional energy company, is a scripted walkthrough
+> with a sample answer. The assistant described below was built into the private app.
 
-## The problem
-
-A field rep can't read a whole playbook on a doorstep. When a prospect pushes back,
-the rep has seconds to answer, accurately, in the product's own words. Wingman turns
-the whole playbook — pricing, objections, scripts — into something you ask in natural
-language and get a one-paragraph, on-message answer from.
-
-## Architecture
+## How Wingman worked
 
 ```mermaid
-flowchart LR
-    subgraph Ingest [once, offline]
-        D[product docs<br/>pricing · objections · scripts] -->|chunk + embed| KB[(pgvector KB)]
-    end
-
-    subgraph Ask [at pitch time]
-        R[rep question] --> EF[copilot-ask<br/>edge function]
-        EF -->|embed + match| KB
-        KB -->|top-k chunks| EF
-        EF -->|context-limited prompt| G[Gemini]
-        G -->|answer + actions| R
-    end
+flowchart TD
+    Rep["Rep asked on the phone"] --> Fn["Edge Function<br/>checked sign-in and limits"]
+    Docs["Pricing, objections, FAQ"] -. embedded ahead of time .-> KB
+    Fn --> KB[("pgvector<br/>6 nearest chunks,<br/>this company only")]
+    KB --> LLM["Gemini<br/>answered from those chunks"]
+    LLM --> Out["Phone showed the answer<br/>and the allowed buttons"]
 ```
 
-- **Knowledge base** — the playbook is chunked, embedded, and stored in **Supabase pgvector**, partitioned by product to group each vertical's content.
-- **Retrieval RPC** — a Postgres `match` function returns the 6 nearest chunks, filtered to the active product.
-- **Generation with retrieved context** — a **Supabase Edge Function** builds a prompt from the retrieved chunks and calls **Gemini**. The system prompt instructs the model to use only those chunks and not invent pricing or promises. These instructions guide generation; they do not guarantee factual accuracy.
-- **White-label** — one codebase can be rebranded for another industry by swapping content and brand; "VoltLine", the fictional energy company in the demo, is one such rebrand.
+- The rep asked in plain language, in English or Portuguese.
+- The prompt told the model to answer only from the retrieved chunks, and to give the number
+  instead of saying "check the FAQ".
+- The reply could carry buttons: open a document, open an objection card, open the plan finder
+  or copy a line.
+- The app was built so content and brand could be swapped for another industry. VoltLine, the
+  fictional energy company in the demo, shows what that looks like.
 
-## What made it actually work (the debugging that mattered)
+More detail: [limits, model fallback, tenants and evaluation](docs/how-wingman-worked.md).
 
-- **Retrieval was silently returning nothing.** An IVFFlat index over a tiny corpus collapsed recall to zero — the copilot kept deflecting to "check the FAQ." Dropping to exact search fixed it instantly. Lesson: approximate indexes need enough rows to be approximate *over*.
-- **Truncated mid-sentence answers.** The model is a "thinking" variant; reasoning tokens were eating the output budget. Setting the thinking budget to zero restored full answers.
-- **Cost under load.** The free tier dried up during a 50-question QA run, so generation falls back through a cost-ordered chain of models when quota is exhausted.
+## Three things that broke
 
-## What a competitive check found and fixed
+### 1. It could not find answers it had
 
-A 2026-07-04 pass benchmarked PitchPilot's positioning against established
-sales-enablement categories: Gong/Chorus (conversation intelligence), Klue/Crayon
-(competitive intel), Highspot/Seismic (enablement platforms).
+- **What broke:** Wingman said to check the FAQ for questions the documents already answered.
+- **Why:** the vector index (IVFFlat) split about 250 chunks into 100 lists and searched one.
+  Many questions landed in a nearly empty list and got zero rows back.
+- **What I changed:** I dropped the index, and rewrote the prompt to answer straight from the
+  retrieved text.
+- **Why that fixed it:** exact search compares the question with every chunk of that company,
+  so no chunk is skipped.
 
-- **Held up: effort.** In the one rebrand I tried, it took new content and a new brand, with no code change.
-- **Did not hold up: concurrency.** The knowledge base used a hardcoded two-value product set (`luckycat` and a single `template` slot). The indexer deleted and reinserted that `template` slot on every rebrand, so reindexing a second industry vertical silently wiped out whatever demo was already using it. Two white-label demos could never run at the same time; the claim was only ever true one vertical at a time.
-- **Fix:** a real multi-tenant KB registry (migration `0096_pitcher_kb_tenants`). Each vertical gets its own registered slug and chunks, and a foreign-key constraint requires chunks to reference a registered slug. Multiple industry demos can now coexist without one erasing another.
+### 2. A second company got the first one's prices
 
-## Isolating the demo (a security note)
+- **What broke:** the app first sold my restaurant ordering product. When I set up VoltLine as a
+  second company, its prompt carried the restaurant product's fees and commission rules, next to
+  VoltLine's own different numbers.
+- **Why:** those rules sat in the system prompt that every company shared.
+- **What I changed:** only the restaurant product gets them now. Every other company is told to use
+  the numbers in its own documents, or to say it does not have them.
+- **How I proved it:** a test builds the VoltLine prompt and fails if any of those fees or product
+  names appear.
 
-An earlier version of the public demo called the live copilot and shared one API key with
-the real product, so demo traffic burned the production quota. I added product-aware key
-selection in the edge function, so a demo tenant runs on its own key.
+### 3. The API key could end up in the logs
 
-## Screenshots
+- **What broke:** a network error while calling Gemini could write the API key to the function logs.
+- **Why:** the key was in the request URL, the runtime puts the URL in the error, and I logged
+  the error.
+- **What I changed:** I moved the key to a request header and logged only a redacted message.
+- **How I proved it:** a test makes the call fail with an error that contains a fake key, then
+  checks every log line and every URL for it.
 
-> Screenshots are from an earlier version of the demo, with the live copilot answering as the fictional "VoltLine".
+## Security
 
-| Wingman — answering a price objection | Pitch kit — tools, demos & key numbers |
-|---|---|
-| ![Wingman copilot](assets/wingman-template.png) | ![Pitch kit](assets/pitch-kit-template.png) |
+- **The model key stayed on the server.** The phone called my function, never Gemini.
+- **Anonymous visitors could read the knowledge base.** In Supabase an anonymous sign-in has the
+  same database role as a real account. A security pass before release found it. I limited the
+  search function to the server and blocked anonymous reads. Later I narrowed direct reads to
+  admins, so one company's login could no longer read another's documents.
+- **The assistant searched only the rep's own company.** The server checked the role and the company on
+  the rep's profile. An earlier version trusted the company named in the request.
+- **Spend had a ceiling.** Questions were capped in length, each account had an hourly limit and
+  there was a daily cap across all accounts.
+- **Model output was not trusted.** Only four button types got through, four at most, and the
+  answer was rendered as text, never as HTML.
+- **Each company could use its own model key.** The company's entry chose the key, so a test
+  company could be kept off the main product's quota.
 
 ## Stack
 
-`Supabase (pgvector · Edge Functions)` · `Gemini` · `RAG` · `TypeScript (Edge Functions)` · `Cloudflare Pages`
-
-## Layout
-
-| Path | What it holds |
-|---|---|
-| `assets/` | The two screenshots shown above |
-| `.github/workflows/ci.yml` | The `CI` workflow on pull requests: its `Safety` job scans for secrets and fails with "needs owner" on changes to `.github/scripts/safety.sh`, the optional critical-path list, `.github/workflows/ci.yml` or a path listed in the optional critical-path list on the base branch; `CI passed` aggregates the jobs |
-| `LICENSE` | All rights reserved |
+Supabase (Postgres, pgvector, row level security, Edge Functions in TypeScript) · Gemini
+(embeddings and generation) · plain JavaScript front end · Cloudflare Pages
 
 ## Licence
 
-All rights reserved. No permission is granted to copy, modify, distribute or reuse any
-part of this repository without prior written permission from the copyright holder. See
+All rights reserved. No permission is granted to copy, modify, distribute or reuse any part of
+this repository without prior written permission from the copyright holder. See
 [LICENSE](LICENSE).
 
-## More
-
-Product page: [luckycat.ie/pitchpilot](https://luckycat.ie/pitchpilot/)
-
-More work: [augbastos.dev](https://augbastos.dev)
+More of my work: [augbastos.dev](https://augbastos.dev)

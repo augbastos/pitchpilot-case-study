@@ -36,12 +36,12 @@ Each call to Gemini had a 10 second timeout, and the calls of one request shared
 - **What the prompt cannot do.** It told the model to use only the chunks, not to invent prices
   and to treat documents and messages as data. Those are instructions, not guarantees of accuracy.
 
-## More than one company
+## More than one brand
 
 - **What broke:** building a knowledge base for a second rebrand wiped the first one.
 - **Why:** there were two fixed slots, and indexing replaced the contents of the demo slot.
 - **What I changed:** a table of companies, each with its own chunks. The database rejects a
-  chunk whose company is not registered. On the server, a new company needed no code change.
+  chunk whose company is not registered. On the server, a new brand needed no code change.
 
 ## Evaluation harness
 

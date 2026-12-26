@@ -55,13 +55,13 @@ More detail: [limits, model fallback, tenants and evaluation](docs/how-wingman-w
 - **Why that fixed it:** exact search compares the question with every chunk of that company,
   so no chunk is skipped.
 
-### 2. A second company got the first one's prices
+### 2. A second brand got the first one's prices
 
-- **What broke:** the app first sold my restaurant ordering product. When I set up VoltLine as a
-  second company, its prompt carried the restaurant product's fees and commission rules, next to
-  VoltLine's own different numbers.
-- **Why:** those rules sat in the system prompt that every company shared.
-- **What I changed:** only the restaurant product gets them now. Every other company is told to use
+- **What broke:** I first built the app to pitch my restaurant ordering product. When I set up
+  VoltLine as a second brand, its prompt carried the restaurant product's fees and commission
+  rules, next to VoltLine's own different numbers.
+- **Why:** those rules sat in the system prompt that every brand shared.
+- **What I changed:** only the restaurant product gets them now. Every other brand is told to use
   the numbers in its own documents, or to say it does not have them.
 - **How I proved it:** a test builds the VoltLine prompt and fails if any of those fees or product
   names appear.
@@ -81,15 +81,15 @@ More detail: [limits, model fallback, tenants and evaluation](docs/how-wingman-w
 - **Anonymous visitors could read the knowledge base.** In Supabase an anonymous sign-in has the
   same database role as a real account. A security pass before release found it. I limited the
   search function to the server and blocked anonymous reads. Later I narrowed direct reads to
-  admins, so one company's login could no longer read another's documents.
+  admins, so a signed-in account could no longer read another brand's documents.
 - **The assistant searched only the rep's own company.** The server checked the role and the company on
   the rep's profile. An earlier version trusted the company named in the request.
 - **Spend had a ceiling.** Questions were capped in length, each account had an hourly limit and
   there was a daily cap across all accounts.
 - **Model output was not trusted.** Only four button types got through, four at most, and the
   answer was rendered as text, never as HTML.
-- **Each company could use its own model key.** The company's entry chose the key, so a test
-  company could be kept off the main product's quota.
+- **Two model keys.** The main product used one key and every other brand shared a second one, so
+  their traffic stayed off the main quota.
 
 ## Stack
 

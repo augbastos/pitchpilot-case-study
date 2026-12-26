@@ -12,11 +12,10 @@
 ## Status
 
 > Source is private. This is the architecture and the thinking behind it — no product
-> code. PitchPilot is pre-launch: it has no users and no clients yet.
+> code.
 
-This is a working demo — branded **"VoltLine"** for a fictional energy-sector vertical —
-not yet deployed to a real sales team. Everything below (the architecture, the
-debugging, the fixes) is real and runs in that demo.
+This is a working demo, branded **"VoltLine"** for a fictional energy-sector vertical.
+Everything below (the architecture, the debugging, the fixes) is real and runs in that demo.
 
 ## What it does
 

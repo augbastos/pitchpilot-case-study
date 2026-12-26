@@ -12,11 +12,10 @@
 ## Status
 
 > Source is private. This is the architecture and the thinking behind it — no product
-> code. PitchPilot is pre-launch: it has no users and no clients yet.
+> code.
 
-This is a working demo — branded **"VoltLine"** for a fictional energy-sector vertical —
-not yet deployed to a real sales team. Everything below (the architecture, the
-debugging, the fixes) is real and runs in that demo.
+The public demo, branded **"VoltLine"** for a fictional energy company, is a scripted
+walkthrough with a sample answer. The copilot described below was built into the private app.
 
 ## What it does
 
@@ -56,7 +55,7 @@ flowchart LR
 - **Knowledge base** — the playbook is chunked, embedded, and stored in **Supabase pgvector**, partitioned by product to group each vertical's content.
 - **Retrieval RPC** — a Postgres `match` function returns the 6 nearest chunks, filtered to the active product.
 - **Generation with retrieved context** — a **Supabase Edge Function** builds a prompt from the retrieved chunks and calls **Gemini**. The system prompt instructs the model to use only those chunks and not invent pricing or promises. These instructions guide generation; they do not guarantee factual accuracy.
-- **White-label** — one codebase can be rebranded for another industry by swapping content and brand; the demo runs as "VoltLine", a fictional energy-sector tenant, not a client.
+- **White-label** — one codebase can be rebranded for another industry by swapping content and brand; "VoltLine", the fictional energy company in the demo, is one such rebrand.
 
 ## What made it actually work (the debugging that mattered)
 
@@ -76,13 +75,13 @@ sales-enablement categories: Gong/Chorus (conversation intelligence), Klue/Crayo
 
 ## Isolating the demo (a security note)
 
-The public demo and the real product shared one API key, so demo traffic burned the
-production quota. I added product-aware key selection in the edge function, so the
-demo tenant now runs on its own key instead of the production one.
+An earlier version of the public demo called the live copilot and shared one API key with
+the real product, so demo traffic burned the production quota. I added product-aware key
+selection in the edge function, so a demo tenant runs on its own key.
 
 ## Screenshots
 
-> Screenshots are from the public white-label demo (fictional "VoltLine" energy tenant), not a client deployment.
+> Screenshots are from an earlier version of the demo, with the live copilot answering as the fictional "VoltLine".
 
 | Wingman — answering a price objection | Pitch kit — tools, demos & key numbers |
 |---|---|

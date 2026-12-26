@@ -15,7 +15,7 @@
 > code.
 
 The public demo, branded **"VoltLine"** for a fictional energy company, is a scripted
-walkthrough with a sample answer. The copilot described below is built into the private app.
+walkthrough with a sample answer. The copilot described below was built into the private app.
 
 ## What it does
 
